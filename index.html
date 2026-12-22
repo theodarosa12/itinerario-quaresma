@@ -588,5 +588,100 @@ footer a{color:#d8cbe3}.legais a{display:inline-block;margin:0 6px}
   }
 })();
 </script>
+<script>
+// ---- RASTREIO PARA REMARKETING (22/12). Cada evento sai 1x por visita.
+//      Pixel: eventos padrão + personalizados (públicos por nível de interesse).
+//      Clarity: as mesmas marcas viram filtros de gravação.
+//      InitiateCheckout e Purchase NÃO saem daqui: vêm da Hubla (evita contar em dobro).
+(function(){
+  var feitos={};
+  function ev(nome,dados,padrao){
+    if(feitos[nome])return; feitos[nome]=1;
+    dados=dados||{};
+    try{ if(window.fbq) fbq(padrao?'track':'trackCustom',nome,dados,{eventID:nome+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,8)}); }catch(e){}
+    try{ if(window.clarity){ clarity('event',nome); clarity('set',nome,'1'); } }catch(e){}
+  }
+  var produto={content_name:'Itinerário da Quaresma',content_type:'product',content_ids:['itinerario-quaresma'],value:27,currency:'BRL'};
+
+  // Origem do anúncio guardada pra visitas seguintes (utm_* e fbclid)
+  try{
+    var qs=new URLSearchParams(location.search),o={};
+    qs.forEach(function(v,k){ if(/^utm_|^fbclid$/.test(k)) o[k]=v; });
+    if(Object.keys(o).length) localStorage.setItem('origem_anuncio',JSON.stringify(o));
+    if(window.clarity && o.utm_content) clarity('set','criativo',o.utm_content);
+    if(window.clarity && o.utm_campaign) clarity('set','campanha',o.utm_campaign);
+  }catch(e){}
+
+  // Visitante que volta (remarketing: já conhece a página)
+  try{
+    var n=+(localStorage.getItem('visitas')||0)+1; localStorage.setItem('visitas',n);
+    if(n>1) ev('VisitaRepetida',{visitas:n});
+  }catch(e){}
+
+  // Tempo com a página aberta e visível
+  var seg=0; setInterval(function(){
+    if(document.visibilityState!=='visible')return; seg++;
+    if(seg===10) ev('ViewContent',produto,true);
+    if(seg===15) ev('Tempo15s'); if(seg===30) ev('Tempo30s');
+    if(seg===60) ev('Tempo60s'); if(seg===120) ev('Tempo2min');
+  },1000);
+
+  // Profundidade de rolagem
+  var marcas=[25,50,75,90];
+  addEventListener('scroll',function(){
+    var h=document.documentElement, p=(h.scrollTop+innerHeight)/h.scrollHeight*100;
+    marcas.forEach(function(m){ if(p>=m) ev('Rolagem'+m,{percentual:m}); });
+  },{passive:true});
+
+  // Seções vistas
+  function viu(sel,nome,dados,padrao){
+    var el=document.querySelector(sel); if(!el||!('IntersectionObserver' in window))return;
+    var io=new IntersectionObserver(function(es){ if(es[0].isIntersecting){ ev(nome,dados,padrao); io.disconnect(); } },{threshold:0.4});
+    io.observe(el);
+  }
+  viu('#como-funciona','ViuComoFunciona');
+  viu('#oferta','ViuOferta');
+  viu('.preco','ViuPreco',produto);
+  viu('.faq','ViuFAQ');
+  viu('.final','ViuFinal');
+
+  // Cliques nos botões de compra (posição de cada um)
+  [].forEach.call(document.querySelectorAll('[data-checkout], #fixo a'),function(a,i){
+    a.addEventListener('click',function(){
+      var pos=a.closest('#fixo')?'fixo':(a.closest('.final')?'final':(a.closest('#oferta')?'oferta':'meio-'+i));
+      ev('CliqueComprar',Object.assign({posicao:pos},produto));
+      ev('CliqueComprar_'+pos,{posicao:pos});
+      try{ localStorage.setItem('clicou_comprar','1'); }catch(e){}
+    });
+  });
+
+  // Vídeo demonstrativo
+  [].forEach.call(document.querySelectorAll('video'),function(v){
+    v.addEventListener('play',function(){ ev('VideoPlay'); });
+    v.addEventListener('timeupdate',function(){
+      if(!v.duration)return; var r=v.currentTime/v.duration;
+      if(r>=.25) ev('Video25'); if(r>=.5) ev('Video50'); if(r>=.95) ev('VideoCompleto');
+    });
+  });
+  [].forEach.call(document.querySelectorAll('.ver-video'),function(d){
+    d.addEventListener('toggle',function(){ if(d.open) ev('AbriuVideo'); });
+  });
+
+  // Interação com a demonstração (tela viva e carrossel das telas)
+  var ac=document.getElementById('acao'); if(ac) ac.addEventListener('click',function(){ ev('TestouDemo'); });
+  ['ant','prox'].forEach(function(id){ var b=document.getElementById(id); if(b) b.addEventListener('click',function(){ ev('NavegouTelas'); }); });
+  var tl=document.getElementById('telas'); if(tl) tl.addEventListener('touchend',function(){ ev('NavegouTelas'); },{passive:true});
+
+  // Dúvidas abertas no FAQ (qual pergunta)
+  [].forEach.call(document.querySelectorAll('.faq details'),function(d,i){
+    d.addEventListener('toggle',function(){ if(d.open){ var q=(d.querySelector('summary')||{}).textContent||('pergunta '+i); ev('FAQ_'+(i+1),{pergunta:q.trim().slice(0,90)}); ev('AbriuFAQ'); } });
+  });
+
+  // Saiu depois de ver o preço sem clicar em comprar (público mais quente)
+  function saiu(){ if(feitos.ViuPreco && !feitos.CliqueComprar) ev('SaiuDepoisDoPreco',produto); }
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='hidden') saiu(); });
+  addEventListener('pagehide',saiu);
+})();
+</script>
 </body>
 </html>

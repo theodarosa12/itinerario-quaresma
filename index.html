@@ -600,6 +600,17 @@ footer a{color:#d8cbe3}.legais a{display:inline-block;margin:0 6px}
     dados=dados||{};
     try{ if(window.fbq) fbq(padrao?'track':'trackCustom',nome,dados,{eventID:nome+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,8)}); }catch(e){}
     try{ if(window.clarity){ clarity('event',nome); clarity('set',nome,'1'); } }catch(e){}
+    anota(nome);
+  }
+  // Registro próprio do funil (planilha, abas Eventos e Painel). Anônimo: só etapa, anúncio e código aleatório da visita.
+  var NOSSOS=['Abriu','ViewContent','Tempo30s','Tempo60s','Rolagem50','Rolagem90','ViuPreco','CliqueComprar','SaiuDepoisDoPreco','AbriuFAQ','VideoPlay'],visita='';
+  try{ visita=sessionStorage.getItem('visita')||''; if(!visita){ visita=(Date.now().toString(36)+Math.random().toString(36).slice(2,8)).slice(0,20); sessionStorage.setItem('visita',visita); } }catch(e){ visita=(Date.now().toString(36)+'x'+Math.random().toString(36).slice(2,8)).slice(0,20); }
+  function anota(nome){
+    if(NOSSOS.indexOf(nome)<0||location.hostname!=='theodarosa12.github.io')return;
+    try{ var o=JSON.parse(localStorage.getItem('origem_anuncio')||'{}'),u='https://itinerario-pesquisa.vercel.app/api/evento',
+      c=JSON.stringify({p:'venda',e:nome,v:visita,a:o.utm_content||'',c:o.utm_campaign||''});
+      if(!(navigator.sendBeacon&&navigator.sendBeacon(u,new Blob([c],{type:'text/plain'})))) fetch(u,{method:'POST',body:c,keepalive:true}).catch(function(){});
+    }catch(e){}
   }
   var produto={content_name:'Itinerário da Quaresma',content_type:'product',content_ids:['itinerario-quaresma'],value:27,currency:'BRL'};
 
@@ -611,6 +622,8 @@ footer a{color:#d8cbe3}.legais a{display:inline-block;margin:0 6px}
     if(window.clarity && o.utm_content) clarity('set','criativo',o.utm_content);
     if(window.clarity && o.utm_campaign) clarity('set','campanha',o.utm_campaign);
   }catch(e){}
+
+  anota('Abriu');
 
   // Visitante que volta (remarketing: já conhece a página)
   try{
